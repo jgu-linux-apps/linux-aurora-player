@@ -111,6 +111,7 @@ private:
     MprisService *m_mpris = nullptr;
     VizDelay *m_viz = nullptr;              // shared delay of meters + spectrum
     LevelMeter *m_meter;
+    LevelMeter *m_sideMeter = nullptr;
     SpectrumAnalyzer *m_spectrum;
     QTabWidget *m_tabs = nullptr;
     QPointer<PlaylistWidget> m_playing;     // playlist that owns the playing track

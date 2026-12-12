@@ -1,3 +1,11 @@
+linux-aurora-player (0.6.8) unstable; urgency=medium
+
+  * Aurora themes: vertical LED level ladder on the left of the window,
+    like the Sonora layout (the Level card stays).
+  * Default theme is now Aurora classic.
+
+ -- JGu <noreply@example.invalid>  Sat, 12 Dec 2026 17:32:07 +0100
+
 linux-aurora-player (0.6.7) unstable; urgency=medium
 
   * Fix: after switching from an Aurora theme to Sonora, the panels were

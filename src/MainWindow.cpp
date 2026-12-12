@@ -184,6 +184,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     connect(m_player, &Player::levels, m_viz, &VizDelay::pushLevels);
     connect(m_player, &Player::spectrum, m_viz, &VizDelay::pushSpectrum);
     connect(m_viz, &VizDelay::levels, m_meter, &LevelMeter::setLevels);
+    connect(m_viz, &VizDelay::levels, m_sideMeter, &LevelMeter::setLevels);
     connect(m_viz, &VizDelay::spectrum, m_spectrum, &SpectrumAnalyzer::setSpectrum);
     connect(m_player, &Player::stateChanged, this, &MainWindow::onStateChanged);
     connect(m_player, &Player::outputProblem, this, [this](const QString &m) {
@@ -259,7 +260,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_spectrumAct->setChecked(s.value("spectrum", true).toBool());      // visible by default
     m_remainAct->setChecked(s.value("remaining", false).toBool());
     m_closeToTrayAct->setChecked(s.value("closeToTray", true).toBool());
-    m_theme = s.value("theme", s.value("darkMode", false).toBool() ? "classic-dark" : "aurora").toString();
+    m_theme = s.value("theme", s.value("darkMode", false).toBool() ? "classic-dark" : "aurora-classic").toString();
     for (QAction *a : m_themeGroup->actions())
         if (a->data().toString() == m_theme) a->setChecked(true);
     applyTheme();
@@ -376,6 +377,9 @@ void MainWindow::buildUi()
     // ---- LED level meter (in the "Level" card)
     m_meter = new LevelMeter;
     m_meter->setConfig(m_cfg.meter);
+    // ---- vertical LED ladder on the left of the Aurora page (like the Sonora layout)
+    m_sideMeter = new LevelMeter;
+    m_sideMeter->setConfig(m_cfg.meter);
 
     // ---- transport: round buttons, one big play/pause in the middle
     auto mkBtn = [this](const QString &tip, bool checkable = false, int size = 40) {
@@ -744,9 +748,11 @@ void MainWindow::buildUi()
     for (QToolButton *b : {minBtn, maxBtn, closeBtn}) barLay->addWidget(b);
 
     auto *inner = new QWidget;
-    auto *lay = new QVBoxLayout(inner);
-    lay->setContentsMargins(16, 6, 16, 4);
-    lay->addWidget(m_split);
+    auto *lay = new QHBoxLayout(inner);
+    lay->setContentsMargins(10, 6, 16, 4);
+    lay->setSpacing(10);
+    lay->addWidget(m_sideMeter);
+    lay->addWidget(m_split, 1);
     auto *central = new QWidget;
     central->setObjectName("auroraPage");
     auto *outer = new QVBoxLayout(central);
@@ -1241,6 +1247,7 @@ void MainWindow::applyConfig(const AppConfig &c)
     QSettings s;
     m_cfg.save(s);
     m_meter->setConfig(c.meter);
+    m_sideMeter->setConfig(c.meter);
     m_spectrum->setConfig(c.spectrum);
     m_viz->setDelayMs(c.vizDelayMs);
     m_player->setSpectrumBands(c.spectrum.fftBands);
@@ -1746,11 +1753,13 @@ void MainWindow::onStateChanged(Player::State s)
     m_viz->setPaused(s == Player::Paused);          // sound stopped: stop feeding the displays ...
     if (s == Player::Paused) {                      // ... and let LEDs / bars / peak markers drop at once
         m_meter->release();
+        m_sideMeter->release();
         m_spectrum->release();
     }
     if (s == Player::Stopped) {
         m_viz->clear();
         m_meter->reset();
+        m_sideMeter->reset();
         m_spectrum->reset();
         m_seek->setRange(0, 0);
         m_timeBtn->setText("0:00");
