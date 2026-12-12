@@ -14,12 +14,14 @@ Homepage: <https://github.com/jgu-linux-apps/linux-aurora-player> - License: GPL
 ## What the fork adds
 
 * **Modern main window** (Aurora themes): own title bar with rounded corners, now-playing card with the album cover and
-  format chips, big round transport buttons, a Level card (L/R LEDs, live true-peak in dBTP), an Up next card and the
+  format chips, big round transport buttons, a vertical LED ladder on the left, a Level card with two retro analogue
+  VU meters (L/R needles, colours follow the theme, live true-peak in dBTP), an Up next card and the
   full spectrum analyser (bars, kHz axis, dB scale, peak caps). The playlist can be hidden (Ctrl+L).
 * **Album covers**: a picture next to the audio file (`cover`, `folder`, `front`, `album`, `AlbumArt*` as
   .jpg / .png / .webp) or the picture embedded in the tags (ID3, FLAC, MP4). Shown in the now-playing card and the Up
   next list and passed to GNOME through MPRIS. Embedded pictures are cached in `~/.cache/linux-aurora-player/covers`.
-* **Themes** (◐ button or View > Theme): Aurora (follows the system), Aurora light, Aurora dark, System, and
+* **Themes** (◐ button or View > Theme): Aurora classic (large controls, the default),
+  Aurora (compact, follows the system), Aurora light, Aurora dark, System, and
   **Sonora / Sonora dark** - the original Sonora window with the menu bar, LED ladder and classic analyser.
 * **App icon** with a dark variant; the dock icon follows the system light/dark mode, also while the app is closed.
 * **Panel (tray) icon** with play / pause, previous, next, stop and quit. Closing the window keeps the music playing
@@ -34,7 +36,7 @@ Homepage: <https://github.com/jgu-linux-apps/linux-aurora-player> - License: GPL
   they are visible with any theme. Repeat, Shuffle, Previous and Next work inside the *filtered* view of the playing
   playlist.
 * Elapsed / total time; click the time (or View > Show remaining time) for the remaining time.
-* Themes: View > Theme (Aurora, System, Sonora, Sonora dark).
+* Themes: View > Theme (Aurora classic, Aurora, Aurora light / dark, System, Sonora, Sonora dark).
 
 **Playlists**
 * Any number of playlists as tabs (`+`, Ctrl+T new, Ctrl+W close, F2 or double-click to rename, drag to reorder).
@@ -65,6 +67,8 @@ Homepage: <https://github.com/jgu-linux-apps/linux-aurora-player> - License: GPL
 **Level meters and spectrum**
 * Narrow LED ladder per channel (green, yellow, orange, red above 0 dB) with peak-hold LED; range, width, dB per LED
   and scale are configurable.
+* Aurora themes: two analogue VU meters (RMS with VU ballistics, 0 VU = -14 dBFS, red lamp when the peak exceeds
+  0 dBFS) in the Level card, next to the LED ladder.
 * True-peak (inter-sample) detection: the signal is oversampled to 192 kHz (at least 4x for 44.1/48 kHz material,
   as in ITU-R BS.1770), so the red LED lights when the waveform *between* samples exceeds 0 dB.
 * Spectrum analyser: frequency range, linear/log axis, bar count, dB range and FFT size are configurable.
@@ -122,7 +126,7 @@ older distributions (e.g. Debian 12 with Qt 6.4) are not tested.
 
 ## Debian package (Debian 13 "trixie", Ubuntu 26.04 LTS)
 
-    ./build-deb.sh            # -> ../linux-aurora-player_0.6.8_<arch>.deb
+    ./build-deb.sh            # -> ../linux-aurora-player_0.6.11_<arch>.deb
 
 There is no architecture-specific code: run the same command on an amd64 or arm64 machine / chroot / container
 (`sbuild`, `pbuilder`, or a Docker `arm64v8/debian:trixie` container with QEMU). Cross-compiling with `dpkg-buildpackage -aarm64`

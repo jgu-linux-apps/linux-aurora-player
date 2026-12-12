@@ -1,5 +1,6 @@
 #include "LevelMeter.h"
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <algorithm>
 #include <cmath>
@@ -48,6 +49,8 @@ void LevelMeter::setChannels(int n)
     m_disp.fill(m_cfg.minDb, n);
     m_hold.fill(m_cfg.minDb, n);
     m_holdAt.fill(0, n);
+    m_vuTarget.fill(-30.0, n);
+    m_needle.fill(-30.0, n);
     updateGeometry();
 }
 
@@ -86,7 +89,7 @@ double LevelMeter::peakHoldDb() const
 
 QSize LevelMeter::sizeHint() const
 {
-    if (m_horizontal) return QSize(300, 22 + int(m_disp.size()) * 18);
+    if (m_horizontal) return QSize(300, 120);
     return QSize(scaleWidth() + int(m_disp.size()) * (m_cfg.barWidth + kGap) + 6, 260);
 }
 
@@ -98,7 +101,6 @@ QSize LevelMeter::minimumSizeHint() const
 
 void LevelMeter::setLevels(const QVector<double> &peak, const QVector<double> &rms)
 {
-    Q_UNUSED(rms);                      // LED ladder shows peak only
     if (peak.isEmpty()) return;
     m_released = false;                 // new data: normal behaviour again
     if (peak.size() != m_disp.size()) setChannels(int(peak.size()));
@@ -107,6 +109,9 @@ void LevelMeter::setLevels(const QVector<double> &peak, const QVector<double> &r
         const double pk = std::isnan(peak[i]) ? m_cfg.minDb : std::clamp(peak[i], m_cfg.minDb, gridTop());
         m_disp[i] = std::max(m_disp[i], pk);
         if (pk >= m_hold[i]) { m_hold[i] = pk; m_holdAt[i] = now; }
+        // analogue VU target (Aurora card): RMS, 0 VU = -14 dBFS
+        const double r = i < rms.size() && !std::isnan(rms[i]) ? rms[i] : m_cfg.minDb;
+        m_vuTarget[i] = r + 14.0;
     }
 }
 
@@ -133,6 +138,9 @@ void LevelMeter::tick()
         if (m_released || now - m_holdAt[i] > (m_hold[i] > 0.0 ? kOverHoldMs : kHoldMs))
             m_hold[i] = std::max(m_cfg.minDb, m_hold[i] - (m_released ? kReleaseDbS : kHoldFall) * dt);
         m_hold[i] = std::max(m_hold[i], m_disp[i]);
+        m_vuTarget[i] = m_released ? -30.0 : std::max(-30.0, m_vuTarget[i] - kFallDbS * dt * 0.5);   // no data: drift back
+        // VU ballistics: ~300 ms to reach the target
+        m_needle[i] += (m_vuTarget[i] - m_needle[i]) * std::min(1.0, dt / 0.3 * 2.2);
     }
     update();
 }
@@ -222,50 +230,97 @@ void LevelMeter::paintEvent(QPaintEvent *)
     }
 }
 
-// Horizontal Aurora variant: L / R rows of round LEDs (coarser step, so each LED stays readable),
-// peak-hold LED, dB scale underneath. Same levels, colours and ballistics as the vertical ladder.
+// Horizontal Aurora variant: a pair of retro analogue VU meters (one needle per channel) on a
+// cream dial. The needle follows the RMS level with VU-like ballistics (~300 ms); 0 VU = -14 dBFS.
+// A small red lamp lights while the peak-hold level is above 0 dBFS.
 void LevelMeter::paintHorizontal(QPainter &p)
 {
-    const int n = int(m_disp.size());
-    const QColor txt = palette().color(QPalette::WindowText);
-    QColor dim = txt; dim.setAlpha(90);
-    QFont f = font();
-    f.setPointSizeF(std::max(6.5, f.pointSizeF() - 1.5));
-    p.setFont(f);
     p.setRenderHint(QPainter::Antialiasing);
-
-    const int labelW = 16, rowH = 18;
-    const double top = gridTop(), bot = m_cfg.minDb;
-    const double step = std::max(m_cfg.ledStepDb, (top - bot) / 36.0);
-    const int nLeds = std::max(1, int(std::ceil((top - bot) / step - 1e-9)));
-    const QRectF plot(labelW, 2, width() - labelW - 2, n * rowH);
-    const double ledW = plot.width() / nLeds;
-    auto xOf = [&](double db) { return plot.left() + (std::clamp(db, bot, top) - bot) / (top - bot) * plot.width(); };
+    const int n = std::min(2, int(m_needle.size()));
+    const double gapX = 10;
+    const double w = (width() - gapX * (n - 1)) / n, h = height() - 2;
+    constexpr double vuMin = -20.0, vuMax = 3.0, span = 34.0 * M_PI / 180.0;   // +-34 degrees
+    auto pos = [&](double vu) {                    // classic VU scale is linear in voltage
+        const double a = std::pow(10.0, vuMin / 20.0), b = std::pow(10.0, vuMax / 20.0);
+        return (std::pow(10.0, std::clamp(vu, vuMin, vuMax) / 20.0) - a) / (b - a);
+    };
+    QFont f = font();
+    f.setPointSizeF(std::max(6.0, f.pointSizeF() - 2.5));
+    // colours follow the active theme's palette (Aurora light / dark, Sonora, system)
+    auto mix = [](const QColor &x, const QColor &y, double t) {
+        return QColor::fromRgbF(x.redF() + (y.redF() - x.redF()) * t, x.greenF() + (y.greenF() - x.greenF()) * t,
+                                x.blueF() + (y.blueF() - x.blueF()) * t);
+    };
+    const QPalette &pal = palette();
+    const QColor base = pal.color(QPalette::Base), ink = pal.color(QPalette::WindowText);
+    const QColor accent = pal.color(QPalette::Highlight);
+    const bool dark = base.lightnessF() < 0.5;
+    const QColor face = mix(base, accent, dark ? 0.10 : 0.06);
+    const QColor rim = mix(face, ink, 0.35);
+    const QColor red = dark ? QColor(240, 80, 65) : QColor(200, 45, 35);
+    const QColor needle = dark ? mix(ink, accent, 0.25) : ink.darker(120);
 
     for (int i = 0; i < n; ++i) {
-        const double y = plot.top() + i * rowH;
-        const QString label = n == 1 ? QStringLiteral("M")
-                            : n == 2 ? (i == 0 ? QStringLiteral("L") : QStringLiteral("R"))
-                                     : QString::number(i + 1);
-        p.setPen(dim);
-        p.drawText(QRectF(0, y, labelW, rowH), Qt::AlignVCenter | Qt::AlignLeft, label);
-        p.setPen(Qt::NoPen);
-        for (int j = 0; j < nLeds; ++j) {
-            const double lo = bot + j * step;
-            const QColor c = ledColor(lo);
-            const bool lit = m_disp[i] > std::max(lo, m_cfg.minDb) + 1e-6;
-            const bool hold = m_hold[i] > m_cfg.minDb + 0.5 && m_hold[i] >= lo && m_hold[i] < lo + step;
-            QColor off = txt; off.setAlpha(28);
-            p.setBrush(lit ? c : hold ? c.lighter(110) : off);
-            const double d = std::min(ledW - 2.0, rowH - 6.0);
-            p.drawRoundedRect(QRectF(plot.left() + j * ledW + 1, y + (rowH - d) / 2, std::max(2.0, ledW - 2), d), d / 2.5, d / 2.5);
+        const QRectF box(i * (w + gapX), 1, w, h);
+        p.setPen(QPen(rim, 1.2));
+        p.setBrush(face);
+        p.drawRoundedRect(box, 6, 6);
+        const QPointF pivot(box.center().x(), box.bottom() + box.height() * 0.15);
+        const double R = pivot.y() - (box.top() + box.height() * 0.36);   // radius of the scale arc
+        auto pt = [&](double t, double r) {
+            const double ang = -span + 2 * span * t;
+            return QPointF(pivot.x() + r * std::sin(ang), pivot.y() - r * std::cos(ang));
+        };
+        p.save();
+        p.setClipRect(box.adjusted(2, 2, -2, -2));
+        // scale arc: black, red from 0 VU up
+        const double arcR = R;
+        auto arc = [&](double t0, double t1, const QColor &c, double wdt) {
+            QPainterPath path;
+            const int steps = 24;
+            for (int k = 0; k <= steps; ++k) {
+                const QPointF q = pt(t0 + (t1 - t0) * k / steps, arcR);
+                k ? path.lineTo(q) : path.moveTo(q);
+            }
+            p.setPen(QPen(c, wdt, Qt::SolidLine, Qt::FlatCap));
+            p.setBrush(Qt::NoBrush);
+            p.drawPath(path);
+        };
+        arc(0.0, pos(0.0), ink, 1.2);
+        arc(pos(0.0), 1.0, red, 3.0);
+        p.setFont(f);
+        for (double vu : {-20.0, -10.0, -7.0, -5.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0}) {
+            const double t = pos(vu);
+            const bool major = vu == -20 || vu == -10 || vu == -5 || vu == -3 || vu == 0 || vu == 3;
+            p.setPen(QPen(vu > 0 ? red : ink, major ? 1.4 : 1.0));
+            p.drawLine(pt(t, arcR), pt(t, arcR + (major ? 7 : 4)));
+            if (major) {
+                const QPointF c = pt(t, arcR + 13);
+                p.setPen(vu > 0 ? red : ink);
+                const QString s = vu > 0 ? QStringLiteral("+%1").arg(int(vu)) : QString::number(int(vu));
+                p.drawText(QRectF(c.x() - 14, c.y() - 7, 28, 14), Qt::AlignCenter, s);
+            }
         }
-    }
-    p.setPen(dim);
-    const double sy = plot.bottom() + 2;
-    for (int db : {-60, -40, -24, -12, -6, 0}) {
-        if (db < bot || db > top) continue;
-        const double x = xOf(db);
-        p.drawText(QRectF(x - 16, sy, 32, 14), Qt::AlignCenter, QString::number(db));
+        p.setPen(ink);
+        QFont fb = f; fb.setBold(true); fb.setPointSizeF(f.pointSizeF() + 2);
+        p.setFont(fb);
+        p.drawText(QRectF(box.left(), box.top() + box.height() * 0.58, box.width(), 18), Qt::AlignCenter, QStringLiteral("VU"));
+        p.setFont(f);
+        const QString label = n == 1 ? QStringLiteral("M") : (i == 0 ? QStringLiteral("L") : QStringLiteral("R"));
+        p.drawText(QRectF(box.left() + 8, box.bottom() - 18, 20, 14), Qt::AlignLeft | Qt::AlignVCenter, label);
+        // peak lamp
+        const bool over = m_hold[i] > 0.0;
+        p.setPen(QPen(rim, 0.8));
+        p.setBrush(over ? QColor(255, 50, 30) : mix(face, red, 0.35));
+        p.drawEllipse(QPointF(box.right() - 14, box.bottom() - 11), 4, 4);
+        // needle
+        const double t = pos(m_needle[i]);
+        p.setPen(QPen(needle, 1.6, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(pt(t, R * 0.30), pt(t, R + 9));
+        p.restore();
+        // pivot cover
+        p.setPen(Qt::NoPen);
+        p.setBrush(rim);
+        p.drawRoundedRect(QRectF(box.center().x() - 18, box.bottom() - 7, 36, 6), 3, 3);
     }
 }

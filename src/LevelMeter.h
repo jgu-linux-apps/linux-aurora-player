@@ -15,7 +15,7 @@ public:
     void setConfig(const MeterConfig &c);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
-    void setHorizontal(bool on);                      // Aurora card: one row of round LEDs per channel
+    void setHorizontal(bool on);                      // Aurora card: two analogue VU meters with needles
     double peakHoldDb() const;                        // highest peak-hold value of all channels
 
 public slots:
@@ -39,7 +39,7 @@ private:
     double gridBottom() const;
 
     MeterConfig m_cfg;
-    QVector<double> m_disp, m_hold;
+    QVector<double> m_disp, m_hold, m_vuTarget, m_needle;
     QVector<qint64> m_holdAt;
     QTimer m_timer;
     QElapsedTimer m_clock;
