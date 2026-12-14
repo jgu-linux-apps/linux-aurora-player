@@ -102,6 +102,7 @@ private:
     void updateHero();
     void updateUpNext();
     void setSonoraLayout(bool on);
+    void placeManager();
     void setAuroraCompact(bool compact);
     QString dataDir() const;
     void savePlaylists();
@@ -154,6 +155,8 @@ private:
                 *m_sOpen = nullptr, *m_sRepeat = nullptr, *m_sShuffle = nullptr;
 
     QDockWidget *m_dock = nullptr;          // playlist manager
+    QWidget *m_mgrPanel = nullptr, *m_aMgr = nullptr;  // manager panel and its Aurora holder
+    bool m_dockWanted = false;
     QTreeWidget *m_mgr = nullptr;
     QLabel *m_mgrInfo = nullptr;
     QTimer *m_mgrTimer = nullptr;

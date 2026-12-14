@@ -77,7 +77,7 @@ QLabel#heroKicker { color: %5; font-size: 8pt; }
 QLabel#heroTitle { color: %6; font-size: 11pt; font-weight: 600; }
 QLabel#heroSub { color: %5; font-size: 9pt; }
 QLabel#chip { background: %7; color: %5; border-radius: 9px; padding: 2px 9px; font-size: 8.5pt; }
-QLabel#cardTitle { font-weight: 600; }
+QLabel#cardTitle { font-weight: 600; font-size: 9pt; }
 QLabel#muted { color: %8; }
 QLabel#peak { color: #e5484d; font-weight: 600; }
 QLabel#tile { background: %4; color: %5; border-radius: 8px; font-size: 13pt; }
@@ -98,7 +98,7 @@ QMainWindow[auroraClassic="true"] QToolButton#bigPlay { border-radius: 14px; }
 QToolButton#link { color: %11; border: none; background: transparent; }
 QToolButton#link:hover { text-decoration: underline; }
 QListWidget#upNext { background: transparent; border: none; }
-QListWidget#upNext::item { padding: 6px 2px; border-radius: 8px; }
+QListWidget#upNext::item { padding: 1px 2px; border-radius: 8px; }
 QListWidget#upNext::item:hover { background: %12; }
 QSlider::groove:horizontal { height: 6px; background: %12; border-radius: 3px; }
 QSlider::sub-page:horizontal { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %9, stop:1 %11); border-radius: 3px; }

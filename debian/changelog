@@ -1,3 +1,32 @@
+linux-aurora-player (0.6.15) unstable; urgency=medium
+
+  * Aurora: tighter spacing in the transport / volume row and between
+    the left-column blocks.
+
+ -- JGu <noreply@example.invalid>  Mon, 14 Dec 2026 13:19:36 +0100
+
+linux-aurora-player (0.6.14) unstable; urgency=medium
+
+  * Aurora: smaller "Playlists" / "Up next" card titles and "Whole
+    playlist" link, tighter card margins.
+
+ -- JGu <noreply@example.invalid>  Mon, 14 Dec 2026 13:18:35 +0100
+
+linux-aurora-player (0.6.13) unstable; urgency=medium
+
+  * Aurora "Up next" card: compact rows (smaller font, 22 px covers),
+    so many more upcoming tracks fit.
+
+ -- JGu <noreply@example.invalid>  Mon, 14 Dec 2026 13:14:37 +0100
+
+linux-aurora-player (0.6.12) unstable; urgency=medium
+
+  * Aurora: the Level card is gone; the right column now shows the
+    playlist manager (Playlist / Entries / Length) in a smaller font.
+    In the Sonora layout the manager stays in its dock.
+
+ -- JGu <noreply@example.invalid>  Mon, 14 Dec 2026 13:11:06 +0100
+
 linux-aurora-player (0.6.11) unstable; urgency=medium
 
   * Aurora Level card: a pair of retro analogue VU meters with needles

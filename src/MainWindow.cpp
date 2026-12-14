@@ -254,6 +254,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     restoreGeometry(s.value("geometry").toByteArray());
     if (!restoreState(s.value("windowState").toByteArray()) && m_dock)
         m_dock->hide();                                           // C+ layout: manager off by default
+    placeManager();
     m_vol->setValue(s.value("volume", 80).toInt());
     m_repeat->setChecked(s.value("repeat", false).toBool());
     m_shuffle->setChecked(s.value("shuffle", false).toBool());
@@ -437,7 +438,7 @@ void MainWindow::buildUi()
     });
 
     auto *transport = new QHBoxLayout;
-    transport->setSpacing(8);
+    transport->setSpacing(5);
     transport->addStretch(0);                       // stretches are used by the classic layout only
     for (QToolButton *b : {m_btnShuffle, m_btnPrev, m_btnPlay, m_btnNext, m_btnRepeat})
         transport->addWidget(b);
@@ -457,7 +458,7 @@ void MainWindow::buildUi()
     m_aVol = new QWidget; { auto *l = new QVBoxLayout(m_aVol); l->setContentsMargins(0, 0, 0, 0); l->addWidget(m_vol); }
     volRow->addWidget(m_aVol, 1);
     volRow->addWidget(volPct);
-    volRow->addSpacing(8);
+    volRow->addSpacing(4);
     volRow->addWidget(m_btnStop);
     volRow->addWidget(m_btnOpen);
 
@@ -535,7 +536,7 @@ void MainWindow::buildUi()
     heroLay->addLayout(heroText, 1);
 
     auto *leftCol = new QVBoxLayout;
-    leftCol->setSpacing(12);
+    leftCol->setSpacing(8);
     leftCol->addWidget(hero);
     m_aSpec = new QWidget; { auto *l = new QVBoxLayout(m_aSpec); l->setContentsMargins(0, 0, 0, 0); l->addWidget(m_spectrum); }
     m_aSpec->setFixedHeight(128);
@@ -545,51 +546,43 @@ void MainWindow::buildUi()
     specRow->addWidget(m_aSpec, 1);
     leftCol->addLayout(specRow);
     leftCol->addLayout(seekRow);
-    transport->addSpacing(12);                     // one row: transport, volume, stop / add
+    transport->addSpacing(6);                     // one row: transport, volume, stop / add
     transport->addLayout(volRow, 1);
     leftCol->addLayout(transport);
     leftCol->addStretch(1);
     m_hero = hero; m_heroLay = heroLay; m_heroText = heroText; m_specRow = specRow;
     m_leftCol = leftCol; m_transport = transport; m_volRow = volRow;
 
-    // ---- "Level" card: LED ladder with true-peak
+    // ---- "Playlists" card: the playlist manager (moved here from the Sonora dock)
     auto *levelCard = new QFrame;
     levelCard->setObjectName("card");
     auto *levelLay = new QVBoxLayout(levelCard);
-    levelLay->setContentsMargins(12, 10, 12, 12);
-    auto *levelHead = new QHBoxLayout;
-    auto *levelTitle = new QLabel(tr("Level"));
+    levelLay->setContentsMargins(10, 6, 10, 8);
+    levelLay->setSpacing(4);
+    auto *levelTitle = new QLabel(tr("Playlists"));
     levelTitle->setObjectName("cardTitle");
-    m_peakLabel = new QLabel;
-    m_peakLabel->setObjectName("peak");
-    levelHead->addWidget(levelTitle);
-    levelHead->addStretch(1);
-    levelHead->addWidget(m_peakLabel);
-    levelLay->addLayout(levelHead);
+    levelLay->addWidget(levelTitle);
+    m_aMgr = new QWidget; { auto *l = new QVBoxLayout(m_aMgr); l->setContentsMargins(0, 0, 0, 0); }
+    levelLay->addWidget(m_aMgr, 1);
+    // the horizontal meter has no place in Aurora any more; keep an invisible holder for it
     m_meter->setHorizontal(true);
-    m_aMeter = new QWidget; { auto *l = new QVBoxLayout(m_aMeter); l->setContentsMargins(0, 0, 0, 0); l->addWidget(m_meter); }
-    levelLay->addWidget(m_aMeter);
-    auto *peakTimer = new QTimer(this);
-    connect(peakTimer, &QTimer::timeout, this, [this] {
-        const double v = m_meter->peakHoldDb();
-        const QString unit = m_cfg.meter.truePeak ? QStringLiteral(" dBTP") : QStringLiteral(" dBFS");
-        m_peakLabel->setText(v <= m_cfg.meter.minDb + 0.5 ? QStringLiteral("–") + unit
-                                                          : QString::number(v, 'f', 1).replace('-', QChar(0x2212)) + unit);
-    });
-    peakTimer->start(150);
+    m_aMeter = new QWidget(this); { auto *l = new QVBoxLayout(m_aMeter); l->setContentsMargins(0, 0, 0, 0); l->addWidget(m_meter); }
+    m_aMeter->hide();
 
     // ---- "Up next" card: the following tracks of the playing playlist
     auto *nextCard = new QFrame;
     nextCard->setObjectName("card");
     nextCard->setMinimumWidth(260);
     auto *nextLay = new QVBoxLayout(nextCard);
-    nextLay->setContentsMargins(12, 10, 12, 12);
+    nextLay->setContentsMargins(10, 6, 10, 8);
+    nextLay->setSpacing(4);
     auto *nextHead = new QHBoxLayout;
     auto *nextTitle = new QLabel(tr("Up next"));
     nextTitle->setObjectName("cardTitle");
     auto *showAll = new QToolButton;
     showAll->setObjectName("link");
     showAll->setText(tr("Whole playlist"));
+    showAll->setStyleSheet(QStringLiteral("font-size: 8pt;"));
     showAll->setCursor(Qt::PointingHandCursor);
     showAll->setFocusPolicy(Qt::NoFocus);
     nextHead->addWidget(nextTitle);
@@ -643,7 +636,7 @@ void MainWindow::buildUi()
     topLay->setSpacing(14);
     auto *rightCol = new QVBoxLayout;
     rightCol->setSpacing(12);
-    rightCol->addWidget(levelCard);
+    rightCol->addWidget(levelCard, 1);
     rightCol->addWidget(nextCard, 1);
     levelCard->setFixedWidth(320);
     nextCard->setFixedWidth(320);
@@ -891,6 +884,7 @@ void MainWindow::setSonoraLayout(bool on)
     put(m_vol, on ? m_sVol : m_aVol);
     put(m_spectrum, on ? m_sSpec : m_aSpec);
     put(m_tabs, on ? m_sTabs : m_aTabs);
+    placeManager();
     if (!m_spectrumAct->isChecked()) m_spectrum->hide();
     m_meter->setHorizontal(!on);
     m_timeBtn->setObjectName(on ? QString() : QStringLiteral("link"));
@@ -999,12 +993,12 @@ void MainWindow::updateUpNext()
         it->setData(Qt::UserRole, src);
         auto *row = new QWidget;
         auto *rl = new QHBoxLayout(row);
-        rl->setContentsMargins(4, 2, 4, 2);
-        rl->setSpacing(10);
+        rl->setContentsMargins(2, 0, 2, 0);
+        rl->setSpacing(6);
         const bool cue = m->urlAt(src).toString().contains(QStringLiteral(".cue#"));
         auto *tile = new QLabel(cue ? QStringLiteral("CUE") : QStringLiteral("♪"));
         tile->setObjectName(cue ? "tileCue" : "tile");
-        tile->setFixedSize(34, 34);
+        tile->setFixedSize(22, 22);
         tile->setAlignment(Qt::AlignCenter);
         const QString pic = CoverArt::findCached(m->urlAt(src));
         if (!pic.isEmpty()) {
@@ -1013,15 +1007,15 @@ void MainWindow::updateUpNext()
                 QImageReader r(pic);
                 r.setAutoTransform(true);
                 const qreal dpr = devicePixelRatioF();
-                const QImage img = r.read().scaled(QSize(34, 34) * dpr, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-                pm = QPixmap(QSize(34, 34) * dpr);
+                const QImage img = r.read().scaled(QSize(22, 22) * dpr, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+                pm = QPixmap(QSize(22, 22) * dpr);
                 pm.fill(Qt::transparent);
                 QPainter tp(&pm);
                 tp.setRenderHint(QPainter::Antialiasing);
                 QPainterPath cl;
-                cl.addRoundedRect(QRectF(0, 0, 34 * dpr, 34 * dpr), 8 * dpr, 8 * dpr);
+                cl.addRoundedRect(QRectF(0, 0, 22 * dpr, 22 * dpr), 5 * dpr, 5 * dpr);
                 tp.setClipPath(cl);
-                tp.drawImage(QPointF((34 * dpr - img.width()) / 2, (34 * dpr - img.height()) / 2), img);
+                tp.drawImage(QPointF((22 * dpr - img.width()) / 2, (22 * dpr - img.height()) / 2), img);
                 tp.end();
                 pm.setDevicePixelRatio(dpr);
                 if (m_thumbs.size() > 200) m_thumbs.clear();
@@ -1031,16 +1025,18 @@ void MainWindow::updateUpNext()
             tile->setPixmap(pm);
             tile->setStyleSheet(QStringLiteral("background: transparent;"));
         }
-        auto *txt = new QLabel(QStringLiteral("<span>%1</span><br><span style='font-size:8.5pt'>%2</span>")
+        auto *txt = new QLabel(QStringLiteral("<span style='font-size:9pt'>%1</span><br><span style='font-size:7.5pt'>%2</span>")
                                    .arg(m->titleAt(src).toHtmlEscaped(),
                                         (cue ? tr("from cue sheet") : ti.artist).toHtmlEscaped()));
         txt->setTextFormat(Qt::RichText);
         auto *dur = new QLabel(ti.durationMs > 0 ? formatDuration(ti.durationMs) : QString());
         dur->setObjectName("muted");
+        dur->setStyleSheet(QStringLiteral("font-size: 8pt;"));
+        tile->setFont(QFont(tile->font().family(), 8));
         rl->addWidget(tile);
         rl->addWidget(txt, 1);
         rl->addWidget(dur);
-        it->setSizeHint(QSize(0, 46));
+        it->setSizeHint(QSize(0, 32));
         m_upNext->addItem(it);
         m_upNext->setItemWidget(it, row);
     }
@@ -1850,6 +1846,7 @@ void MainWindow::buildManager()
     lay->addWidget(m_mgr, 1);
     lay->addWidget(m_mgrInfo);
     lay->addLayout(buttons);
+    m_mgrPanel = panel;
 
     m_dock = new QDockWidget(tr("Playlists"), this);
     m_dock->setObjectName("playlistManager");
@@ -1908,6 +1905,28 @@ void MainWindow::buildManager()
     });
 
     refreshManager();
+    placeManager();
+}
+
+// Aurora shows the playlist manager in its right column; Sonora keeps it in the dock.
+void MainWindow::placeManager()
+{
+    if (!m_mgrPanel || !m_dock || !m_aMgr) return;
+    const bool inAurora = !m_sonoraLayout;
+    if (inAurora && m_mgrPanel->parentWidget() != m_aMgr) {
+        m_dockWanted = !m_dock->isHidden() || m_dockWanted;
+        m_aMgr->layout()->addWidget(m_mgrPanel);
+        m_mgrPanel->setMinimumWidth(0);
+        m_mgrPanel->show();
+    } else if (!inAurora && m_dock->widget() != m_mgrPanel) {
+        m_dock->setWidget(m_mgrPanel);
+        m_mgrPanel->setMinimumWidth(240);
+        m_dock->setVisible(m_dockWanted);
+    }
+    if (inAurora) m_dock->hide();
+    m_dock->toggleViewAction()->setEnabled(!inAurora);
+    m_mgrPanel->setProperty("aurora", inAurora);
+    m_mgrPanel->setStyleSheet(inAurora ? QStringLiteral("QTreeWidget, QPushButton, QLabel { font-size: 9pt; }") : QString());
 }
 
 void MainWindow::scheduleManagerRefresh()
