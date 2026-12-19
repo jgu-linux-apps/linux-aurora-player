@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "MiniPlayer.h"
 #include "AudioOutput.h"
 #include "AuroraTheme.h"
 #include "CueSheet.h"
@@ -228,16 +229,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         m_vol->setValue(int(std::lround(std::clamp(v, 0.0, 1.0) * 100.0)));
     });
     connect(m_mpris, &MprisService::raiseRequested, this, [this] {
-        showNormal(); raise(); activateWindow();
+        QWidget *w = frontWindow();
+        w->showNormal(); w->raise(); w->activateWindow();
     });
     connect(m_mpris, &MprisService::quitRequested, this, &MainWindow::quitApp);
 
     // ---- panel (tray) icon
     m_tray = new TrayIcon(this);
     connect(m_tray, &TrayIcon::toggleWindowRequested, this, [this] {
-        if (isVisible() && !isMinimized() && isActiveWindow()) hide();
-        else { showNormal(); raise(); activateWindow(); }
+        QWidget *w = frontWindow();
+        if (w->isVisible() && !w->isMinimized() && w->isActiveWindow()) w->hide();
+        else { w->showNormal(); w->raise(); w->activateWindow(); }
     });
+    connect(m_tray, &TrayIcon::miniRequested, this, [this] { toggleMini(); });
     connect(m_tray, &TrayIcon::playPauseRequested, this, &MainWindow::togglePlayPause);
     connect(m_tray, &TrayIcon::previousRequested, this, [this] { step(-1); });
     connect(m_tray, &TrayIcon::nextRequested, this, [this] { step(+1); });
@@ -262,6 +266,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_remainAct->setChecked(s.value("remaining", false).toBool());
     m_closeToTrayAct->setChecked(s.value("closeToTray", true).toBool());
     m_theme = s.value("theme", s.value("darkMode", false).toBool() ? "classic-dark" : "aurora-classic").toString();
+    m_lastFullTheme = s.value("lastFullTheme", "aurora-classic").toString();
+    m_lastMiniTheme = s.value("lastMiniTheme", "aurora-mini").toString();
+    m_rightAct->setChecked(s.value("rightPanel", true).toBool());
+    m_mgrCardAct->setChecked(s.value("cardPlaylists", true).toBool());
+    m_nextCardAct->setChecked(s.value("cardUpNext", true).toBool());
+    updateRightColumn(false);
     for (QAction *a : m_themeGroup->actions())
         if (a->data().toString() == m_theme) a->setChecked(true);
     applyTheme();
@@ -353,7 +363,7 @@ void MainWindow::buildUi()
     m_themeGroup = new QActionGroup(this);
     const QList<QPair<QString, QString>> themes = {
         {"aurora", tr("Aurora (follows system)")}, {"aurora-light", tr("Aurora light")},
-        {"aurora-dark", tr("Aurora dark")}, {"aurora-classic", tr("Aurora classic (large controls)")}, {"system", tr("System")}, {"sonora", tr("Sonora")}, {"classic-dark", tr("Sonora dark")}};
+        {"aurora-dark", tr("Aurora dark")}, {"aurora-classic", tr("Aurora classic (large controls)")}, {"aurora-mini", tr("Aurora mini v1 (narrow)")}, {"aurora-mini2", tr("Aurora mini v2 (two rows)")}, {"system", tr("System")}, {"sonora", tr("Sonora")}, {"classic-dark", tr("Sonora dark")}};
     for (const auto &t : themes) {
         QAction *a = themeMenu->addAction(t.second);
         a->setCheckable(true);
@@ -361,9 +371,27 @@ void MainWindow::buildUi()
         m_themeGroup->addAction(a);
         if (t.first == "classic-dark") m_darkAct = a;
     }
-    connect(m_themeGroup, &QActionGroup::triggered, this, [this](QAction *a) {
-        m_theme = a->data().toString();
-        applyTheme();
+    connect(m_themeGroup, &QActionGroup::triggered, this, [this](QAction *a) { setTheme(a->data().toString()); });
+    m_miniAct = m_viewMenu->addAction(tr("&Mini player"));
+    m_miniAct->setShortcut(QKeySequence("Ctrl+M"));
+    m_miniAct->setCheckable(true);
+    connect(m_miniAct, &QAction::triggered, this, [this] { toggleMini(); });
+    m_rightAct = m_viewMenu->addAction(tr("&Right panel (Playlists, Up next)"));
+    m_rightAct->setShortcut(QKeySequence("Ctrl+R"));
+    m_rightAct->setCheckable(true);
+    m_rightAct->setChecked(true);
+    m_mgrCardAct = m_viewMenu->addAction(tr("    Playlists card"));
+    m_mgrCardAct->setCheckable(true);
+    m_mgrCardAct->setChecked(true);
+    m_nextCardAct = m_viewMenu->addAction(tr("    Up next card"));
+    m_nextCardAct->setCheckable(true);
+    m_nextCardAct->setChecked(true);
+    connect(m_rightAct, &QAction::toggled, this, [this] { updateRightColumn(true); });
+    connect(m_mgrCardAct, &QAction::toggled, this, [this](bool on) {
+        if (on && !m_rightAct->isChecked()) m_rightAct->setChecked(true); else updateRightColumn(true);
+    });
+    connect(m_nextCardAct, &QAction::toggled, this, [this](bool on) {
+        if (on && !m_rightAct->isChecked()) m_rightAct->setChecked(true); else updateRightColumn(true);
     });
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { applyTheme(); });
     readSystemScheme();
@@ -412,6 +440,7 @@ void MainWindow::buildUi()
     connect(m_btnNext,  &QToolButton::clicked, this, [this] { step(+1); });
     connect(m_btnOpen,  &QToolButton::clicked, this, &MainWindow::addFiles);
     auto *addMenu = new QMenu(this);
+    m_addMenu = addMenu;
     addMenu->addAction(aFiles);
     addMenu->addAction(aFolder);
     addMenu->addAction(aUrl);
@@ -432,6 +461,7 @@ void MainWindow::buildUi()
     volPct->setObjectName("muted");
     volPct->setMinimumWidth(36);
     connect(m_vol, &QSlider::valueChanged, this, [this, volPct](int v) {
+        if (m_mini) m_mini->setVolume(v);
         m_player->setVolume(std::pow(v / 100.0, 3.0));
         if (m_mpris) m_mpris->setVolume(v / 100.0);
         volPct->setText(QString::number(v) + "%");
@@ -556,12 +586,24 @@ void MainWindow::buildUi()
     // ---- "Playlists" card: the playlist manager (moved here from the Sonora dock)
     auto *levelCard = new QFrame;
     levelCard->setObjectName("card");
+    m_levelCard = levelCard;
     auto *levelLay = new QVBoxLayout(levelCard);
     levelLay->setContentsMargins(10, 6, 10, 8);
     levelLay->setSpacing(4);
     auto *levelTitle = new QLabel(tr("Playlists"));
     levelTitle->setObjectName("cardTitle");
-    levelLay->addWidget(levelTitle);
+    auto *levelHead = new QHBoxLayout;
+    levelHead->addWidget(levelTitle);
+    levelHead->addStretch(1);
+    auto *levelX = new QToolButton;
+    levelX->setObjectName("link");
+    levelX->setText(QStringLiteral("✕"));
+    levelX->setToolTip(tr("Hide this card (View menu or right-click brings it back)"));
+    levelX->setCursor(Qt::PointingHandCursor);
+    levelX->setFocusPolicy(Qt::NoFocus);
+    connect(levelX, &QToolButton::clicked, this, [this] { m_mgrCardAct->setChecked(false); });
+    levelHead->addWidget(levelX);
+    levelLay->addLayout(levelHead);
     m_aMgr = new QWidget; { auto *l = new QVBoxLayout(m_aMgr); l->setContentsMargins(0, 0, 0, 0); }
     levelLay->addWidget(m_aMgr, 1);
     // the horizontal meter has no place in Aurora any more; keep an invisible holder for it
@@ -572,6 +614,7 @@ void MainWindow::buildUi()
     // ---- "Up next" card: the following tracks of the playing playlist
     auto *nextCard = new QFrame;
     nextCard->setObjectName("card");
+    m_nextCard = nextCard;
     nextCard->setMinimumWidth(260);
     auto *nextLay = new QVBoxLayout(nextCard);
     nextLay->setContentsMargins(10, 6, 10, 8);
@@ -588,6 +631,14 @@ void MainWindow::buildUi()
     nextHead->addWidget(nextTitle);
     nextHead->addStretch(1);
     nextHead->addWidget(showAll);
+    auto *nextX = new QToolButton;
+    nextX->setObjectName("link");
+    nextX->setText(QStringLiteral("✕"));
+    nextX->setToolTip(tr("Hide this card (View menu or right-click brings it back)"));
+    nextX->setCursor(Qt::PointingHandCursor);
+    nextX->setFocusPolicy(Qt::NoFocus);
+    connect(nextX, &QToolButton::clicked, this, [this] { m_nextCardAct->setChecked(false); });
+    nextHead->addWidget(nextX);
     m_upNext = new QListWidget;
     m_upNext->setObjectName("upNext");
     m_upNext->setFocusPolicy(Qt::NoFocus);
@@ -614,6 +665,8 @@ void MainWindow::buildUi()
         QAction *addU = menu.addAction(tr("Add URL…"));
         menu.addSeparator();
         QAction *all = menu.addAction(m_playlistAct->isChecked() ? tr("Hide playlist") : tr("Show playlist"));
+        menu.addAction(m_mgrCardAct);
+        menu.addAction(m_nextCardAct);
         QAction *r = menu.exec(m_upNext->viewport()->mapToGlobal(pos));
         if (!r) return;
         if (r == addF) addFiles();
@@ -660,7 +713,10 @@ void MainWindow::buildUi()
     plus->setToolTip(tr("New playlist (Ctrl+T)"));
     connect(plus, &QToolButton::clicked, this, [this] { createPlaylist(); });
     m_tabs->setCornerWidget(plus, Qt::TopRightCorner);
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateUpNext(); });
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
+        updateUpNext();
+        if (m_mini && current()) m_mini->setPlaylist(current());
+    });
 
     m_playlistAct = m_viewMenu->addAction(tr("&Playlist"));
     m_playlistAct->setCheckable(true);
@@ -720,6 +776,10 @@ void MainWindow::buildUi()
     };
     auto *plBtn = mkBarBtn(QStringLiteral("☰"), tr("Show / hide playlist (Ctrl+L)"));
     connect(plBtn, &QToolButton::clicked, m_playlistAct, &QAction::toggle);
+    auto *rightBtn = mkBarBtn(QStringLiteral("◨"), tr("Show / hide the right panel (Ctrl+R)"));
+    connect(rightBtn, &QToolButton::clicked, m_rightAct, &QAction::toggle);
+    auto *miniBtn = mkBarBtn(QStringLiteral("▭"), tr("Mini player (Ctrl+M)"));
+    connect(miniBtn, &QToolButton::clicked, this, [this] { toggleMini(); });
     auto *themeBtn = mkBarBtn(QStringLiteral("◐"), tr("Theme"));
     themeBtn->setMenu(m_themeMenu);
     themeBtn->setPopupMode(QToolButton::InstantPopup);
@@ -736,7 +796,7 @@ void MainWindow::buildUi()
     barLay->addWidget(titleText);
     barLay->addStretch(1);
     barLay->addWidget(m_plChip);
-    for (QToolButton *b : {plBtn, themeBtn, menuBtn}) barLay->addWidget(b);
+    for (QToolButton *b : {plBtn, rightBtn, miniBtn, themeBtn, menuBtn}) barLay->addWidget(b);
     barLay->addSpacing(10);
     for (QToolButton *b : {minBtn, maxBtn, closeBtn}) barLay->addWidget(b);
 
@@ -748,6 +808,16 @@ void MainWindow::buildUi()
     lay->addWidget(m_split, 1);
     auto *central = new QWidget;
     central->setObjectName("auroraPage");
+    central->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(central, &QWidget::customContextMenuRequested, this, [this, central](const QPoint &pos) {
+        QMenu menu;
+        menu.addAction(m_rightAct);
+        menu.addAction(m_mgrCardAct);
+        menu.addAction(m_nextCardAct);
+        menu.addSeparator();
+        menu.addAction(m_miniAct);
+        menu.exec(central->mapToGlobal(pos));
+    });
     auto *outer = new QVBoxLayout(central);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
@@ -1150,7 +1220,7 @@ void MainWindow::applyTheme()
     }
     auto *app = qApp;
     if (m_theme.startsWith("aurora")) {
-        const bool dark = m_theme == "aurora-dark" || ((m_theme == "aurora" || m_theme == "aurora-classic") && systemIsDark());
+        const bool dark = m_theme == "aurora-dark" || (m_theme != "aurora-light" && systemIsDark());
         QApplication::setStyle(QStringLiteral("Fusion"));
         QApplication::setPalette(Aurora::palette(dark));
         app->setStyleSheet(Aurora::styleSheet(dark));
@@ -1177,6 +1247,7 @@ void MainWindow::applyTheme()
     setAuroraCompact(m_theme != "aurora-classic");
     if (m_spectrum) { m_spectrum->setProperty("aurora", !sonora); m_spectrum->update(); }
     if (m_btnPrev && m_tabs) refreshIcons();
+    updateMiniWindow();
 }
 
 void MainWindow::refreshIcons()
@@ -1480,9 +1551,10 @@ void MainWindow::playFirst() { playFrom(current(), 0); }
 
 void MainWindow::openFiles(const QStringList &paths)
 {
-    showNormal();
-    raise();
-    activateWindow();
+    QWidget *front = frontWindow();
+    front->showNormal();
+    front->raise();
+    front->activateWindow();
     if (paths.isEmpty()) return;
     const QString name = tr("Opened files");
     PlaylistWidget *w = nullptr;
@@ -1752,7 +1824,9 @@ void MainWindow::onStateChanged(Player::State s)
         m_sideMeter->release();
         m_spectrum->release();
     }
+    if (m_mini) m_mini->setPlaying(s == Player::Playing);
     if (s == Player::Stopped) {
+        if (m_mini) m_mini->resetViz();
         m_viz->clear();
         m_meter->reset();
         m_sideMeter->reset();
@@ -1767,6 +1841,7 @@ void MainWindow::onStateChanged(Player::State s)
 void MainWindow::updateNowPlaying()
 {
     updateHero();
+    updateMiniTrack();
     if (!m_mpris) return;
     if (!m_playing || m_player->state() == Player::Stopped || m_playing->model()->current() < 0) {
         setWindowTitle("Linux Aurora Player");
@@ -1807,6 +1882,7 @@ void MainWindow::onTick()
     m_seek->setRange(0, int(std::min<qint64>(dur, INT_MAX)));
     m_seek->setValue(int(std::min<qint64>(pos, INT_MAX)));
     updateTimeLabel(pos, dur);
+    if (m_mini && m_mini->isVisible()) m_mini->setTime(pos, dur);
 }
 
 // ================================================================== playlist manager
@@ -1993,6 +2069,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
         hide();
         return;
     }
+    if (m_mini) m_mini->hide();
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);   // real close: end the app (no implicit quit)
     QSettings s;
     s.setValue("geometry", saveGeometry());
@@ -2004,6 +2081,12 @@ void MainWindow::closeEvent(QCloseEvent *e)
     s.setValue("remaining", m_remainAct->isChecked());
     s.setValue("closeToTray", m_closeToTrayAct->isChecked());
     s.setValue("theme", m_theme);
+    s.setValue("lastFullTheme", m_lastFullTheme);
+    s.setValue("lastMiniTheme", m_lastMiniTheme);
+    s.setValue("rightPanel", m_rightAct->isChecked());
+    s.setValue("cardPlaylists", m_mgrCardAct->isChecked());
+    s.setValue("cardUpNext", m_nextCardAct->isChecked());
+    if (m_mini) m_mini->saveSettings();
     s.setValue("playlistVisible", m_playlistAct->isChecked());
     s.setValue("splitter2", m_split->saveState());
     s.setValue("playlistHeader", current()->saveHeader());
@@ -2032,4 +2115,131 @@ void MainWindow::about()
         tr("<b>Linux Aurora Player %1</b><br>A fork of Sonora by Przemysław Guza (GPL-3.0+).<br>An Audacious-style player: multiple playlists with metadata columns, "
            "LED level meters, spectrum analyser, selectable sound service, dark mode and media-key "
            "support.<br>Qt 6 + GStreamer.").arg(QApplication::applicationVersion()));
+}
+
+// ================================================================== mini player / right panel
+void MainWindow::showStartup()
+{
+    if (miniTheme()) updateMiniWindow();
+    else show();
+}
+
+QWidget *MainWindow::frontWindow()
+{
+    if (miniTheme() && m_mini) return m_mini;
+    return this;
+}
+
+void MainWindow::setTheme(const QString &theme)
+{
+    if (theme.startsWith(QLatin1String("aurora-mini"))) {
+        if (!miniTheme()) m_lastFullTheme = m_theme;
+        m_lastMiniTheme = theme;
+    }
+    m_theme = theme;
+    for (QAction *a : m_themeGroup->actions()) a->setChecked(a->data().toString() == m_theme);
+    applyTheme();
+}
+
+// Ctrl+M, the title bar button, the tray menu: between the last full theme and the last mini variant.
+void MainWindow::toggleMini()
+{
+    setTheme(miniTheme() ? (m_lastFullTheme.startsWith(QLatin1String("aurora-mini")) ? QStringLiteral("aurora-classic")
+                                                                                       : m_lastFullTheme)
+                         : m_lastMiniTheme);
+}
+
+void MainWindow::updateMiniWindow()
+{
+    if (m_miniAct) m_miniAct->setChecked(miniTheme());
+    if (!miniTheme()) {
+        if (m_mini && m_mini->isVisible()) {
+            m_mini->saveSettings();
+            m_mini->hide();
+            showNormal();
+            raise();
+            activateWindow();
+        }
+        return;
+    }
+    if (!m_mini) {
+        m_mini = new MiniPlayer;
+        m_mini->setWindowIcon(windowIcon());
+        m_mini->setAddMenu(m_addMenu);
+        auto *ctx = new QMenu(m_mini);
+        ctx->addAction(m_miniAct);
+        ctx->addMenu(m_themeMenu);
+        ctx->addSeparator();
+        ctx->addAction(m_repeat);
+        ctx->addAction(m_shuffle);
+        ctx->addSeparator();
+        ctx->addMenu(m_addMenu)->setText(tr("Add"));
+        ctx->addAction(m_closeToTrayAct);
+        ctx->addSeparator();
+        ctx->addAction(tr("&Preferences…"), this, &MainWindow::showPreferences);
+        ctx->addAction(tr("&Quit"), this, &MainWindow::quitApp);
+        m_mini->setContextMenu(ctx);
+        connect(m_mini, &MiniPlayer::prevRequested, this, [this] { step(-1); });
+        connect(m_mini, &MiniPlayer::nextRequested, this, [this] { step(+1); });
+        connect(m_mini, &MiniPlayer::playPauseRequested, this, &MainWindow::togglePlayPause);
+        connect(m_mini, &MiniPlayer::stopRequested, this, &MainWindow::stopPlayback);
+        connect(m_mini, &MiniPlayer::seekRequested, this, [this](qint64 ms) { m_player->seek(ms); });
+        connect(m_mini, &MiniPlayer::volumeChanged, m_vol, &QSlider::setValue);
+        connect(m_mini, &MiniPlayer::expandRequested, this, [this] { toggleMini(); });
+        connect(m_mini, &MiniPlayer::closeRequested, this, [this] {
+            if (m_closeToTrayAct->isChecked() && m_tray && m_tray->isAvailable()) { m_mini->saveSettings(); m_mini->hide(); }
+            else quitApp();
+        });
+        connect(m_mini, &MiniPlayer::playRequested, this, &MainWindow::playFrom);
+        connect(m_mini, &MiniPlayer::listMenuRequested, this, &MainWindow::showListMenu);
+        connect(m_mini, &MiniPlayer::filesDropped, this, &MainWindow::addPaths);
+        connect(m_viz, &VizDelay::levels, m_mini, &MiniPlayer::setLevels);
+        connect(m_viz, &VizDelay::spectrum, m_mini, &MiniPlayer::setSpectrum);
+    }
+    m_mini->setVariant(m_theme == QLatin1String("aurora-mini2") ? 2 : 1);
+    m_mini->setPlaylist(current());
+    m_mini->setVolume(m_vol->value());
+    m_mini->setPlaying(m_player->state() == Player::Playing);
+    m_mini->setTime(m_player->position(), m_player->duration());
+    m_mini->refreshIcons();
+    updateMiniTrack();
+    if (isVisible()) hide();
+    m_mini->show();
+    m_mini->raise();
+    m_mini->activateWindow();
+}
+
+void MainWindow::updateMiniTrack()
+{
+    if (!m_mini) return;
+    if (!m_playing || m_player->state() == Player::Stopped || m_playing->model()->current() < 0) {
+        m_mini->setTrack(tr("Nothing playing"), QString());
+        return;
+    }
+    PlaylistModel *m = m_playing->model();
+    const int row = m->current();
+    const TrackInfo ti = m->infoAt(row);
+    const QString title = ti.artist.isEmpty() ? m->titleAt(row) : ti.artist + QStringLiteral(" – ") + m->titleAt(row);
+    QStringList info;
+    if (ti.bitrate > 0) info << QStringLiteral("%1 kb/s").arg(ti.bitrate / 1000);
+    if (ti.sampleRate > 0) info << QStringLiteral("%1 kHz").arg(ti.sampleRate / 1000.0, 0, 'g', 3);
+    if (!ti.codec.isEmpty()) info << ti.codec;
+    m_mini->setTrack(title, info.join(QStringLiteral(" · ")));
+}
+
+// Aurora right column: whole column (Ctrl+R / title bar button) and each card on its own.
+// Hiding it makes the window narrower by the column width, showing it widens it again.
+void MainWindow::updateRightColumn(bool resizeWindow)
+{
+    if (!m_levelCard || !m_nextCard) return;
+    const bool col = m_rightAct->isChecked();
+    const bool mgr = col && m_mgrCardAct->isChecked(), next = col && m_nextCardAct->isChecked();
+    const bool shown = mgr || next;
+    m_levelCard->setVisible(mgr);
+    m_nextCard->setVisible(next);
+    if (resizeWindow && shown != m_rightShown && !isMaximized() && !isFullScreen() && !m_sonoraLayout) {
+        const int dw = m_levelCard->width() + 14;
+        resize(std::max(minimumSizeHint().width(), width() + (shown ? dw : -dw)), height());
+    }
+    m_rightShown = shown;
 }

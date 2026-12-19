@@ -110,6 +110,18 @@ QTreeView { background: %13; border: none; border-radius: 12px; }
 QTreeView::item:selected { background: %9; color: %15; }
 QHeaderView::section { background: %16; color: %8; border: none; padding: 5px 8px; }
 QStatusBar { color: %8; }
+QWidget#miniPage { background: %1; border: 1px solid %3; border-radius: 12px; }
+QWidget#miniHead { border-bottom: 1px solid %3; }
+QFrame#miniDisplay { background: %12; border-radius: 8px; }
+QLabel#miniTime { color: %11; font-family: monospace; font-size: 13pt; font-weight: 600; }
+QLabel#miniTime[big="true"] { font-size: 18pt; }
+QToolButton#miniBtn, QToolButton#miniClose { border: none; border-radius: 6px; padding: 3px; min-width: 22px; min-height: 22px; }
+QToolButton#miniBtn::menu-indicator { image: none; width: 0; }
+QToolButton#miniBtn:hover { background: %12; }
+QToolButton#miniBtn:checked { color: %11; background: %12; }
+QToolButton#miniClose:hover { background: #e5484d; color: white; }
+QLineEdit#miniFilter { background: %13; border: 1px solid %3; border-radius: 8px; padding: 3px 6px; }
+QLineEdit#miniFilter:focus { border-color: %9; }
 )");
     return s.arg(n(c.bg), n(c.card), n(c.border), n(c.hero), n(c.heroMuted), n(c.heroFg), n(c.chip), n(c.muted),
                  n(c.acc))

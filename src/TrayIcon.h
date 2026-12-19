@@ -18,6 +18,7 @@ public:
 
 signals:
     void toggleWindowRequested();
+    void miniRequested();
     void playPauseRequested();
     void previousRequested();
     void nextRequested();

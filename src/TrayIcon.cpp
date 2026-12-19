@@ -8,6 +8,8 @@ TrayIcon::TrayIcon(QObject *parent) : QObject(parent)
     if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
     m_menu = new QMenu;
     QAction *show = m_menu->addAction(tr("Show / hide window"));
+    QAction *mini = m_menu->addAction(tr("Mini player / full window"));
+    connect(mini, &QAction::triggered, this, &TrayIcon::miniRequested);
     m_menu->addSeparator();
     m_playPause = m_menu->addAction(tr("Play"));
     QAction *prev = m_menu->addAction(tr("Previous"));

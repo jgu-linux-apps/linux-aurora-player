@@ -33,6 +33,7 @@ class PlaylistWidget;
 class MprisService;
 class VizDelay;
 class TrayIcon;
+class MiniPlayer;
 
 class MainWindow : public QMainWindow
 {
@@ -41,6 +42,7 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
 
+    void showStartup();                        // main window or the mini player (Aurora mini themes)
     void addPaths(const QStringList &paths);   // files, folders, playlists -> current playlist
     void playFirst();
 
@@ -104,6 +106,13 @@ private:
     void setSonoraLayout(bool on);
     void placeManager();
     void setAuroraCompact(bool compact);
+    bool miniTheme() const { return m_theme.startsWith(QLatin1String("aurora-mini")); }
+    void setTheme(const QString &theme);
+    void toggleMini();
+    void updateMiniWindow();
+    QWidget *frontWindow();
+    void updateRightColumn(bool resizeWindow);
+    void updateMiniTrack();
     QString dataDir() const;
     void savePlaylists();
     void loadPlaylists();
@@ -138,6 +147,12 @@ private:
     std::array<QLabel *, 3> m_chips{};
     QListWidget *m_upNext = nullptr;
     TrayIcon *m_tray = nullptr;
+    MiniPlayer *m_mini = nullptr;
+    QMenu *m_addMenu = nullptr;
+    QString m_lastFullTheme = QStringLiteral("aurora-classic"), m_lastMiniTheme = QStringLiteral("aurora-mini");
+    QAction *m_miniAct = nullptr, *m_rightAct = nullptr, *m_mgrCardAct = nullptr, *m_nextCardAct = nullptr;
+    QFrame *m_levelCard = nullptr, *m_nextCard = nullptr;
+    bool m_rightShown = true;
     QUrl m_coverFor;                        // track whose cover is shown / being looked up
     QHash<QString, QPixmap> m_thumbs;       // Up next cover thumbnails
     QLabel *m_titleIcon = nullptr, *m_plChip = nullptr;

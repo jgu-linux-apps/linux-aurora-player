@@ -23,6 +23,14 @@ Homepage: <https://github.com/jgu-linux-apps/linux-aurora-player> - License: GPL
 * **Themes** (◐ button or View > Theme): Aurora classic (large controls, the default),
   Aurora (compact, follows the system), Aurora light, Aurora dark, System, and
   **Sonora / Sonora dark** - the original Sonora window with the menu bar, LED ladder and classic analyser.
+* **Mini player** (Ctrl+M, the ▭ title bar button, the panel icon menu, or the themes Aurora mini v1 / v2):
+  v1 is a narrow vertical player (time, scrolling title, file info, small spectrum, seek, transport, volume),
+  v2 is a two-row strip with L/R level bars. Both follow the light / dark system mode, can stay on top
+  (📌) and can show the current playlist below the player (☰ or Ctrl+L) with the same filter (Ctrl+F),
+  sorting, context menu and Prev / Next behaviour as the main window. Position, size, playlist and columns
+  are remembered.
+* **Right panel** (Aurora): hide the Playlists and Up next column with Ctrl+R or the ◨ title bar button
+  (the window gets narrower), or close each card with its ✕; View menu or right-click brings them back.
 * **App icon** with a dark variant; the dock icon follows the system light/dark mode, also while the app is closed.
 * **Panel (tray) icon** with play / pause, previous, next, stop and quit. Closing the window keeps the music playing
   (View > Close to panel icon); Ctrl+Q quits.
@@ -36,7 +44,7 @@ Homepage: <https://github.com/jgu-linux-apps/linux-aurora-player> - License: GPL
   they are visible with any theme. Repeat, Shuffle, Previous and Next work inside the *filtered* view of the playing
   playlist.
 * Elapsed / total time; click the time (or View > Show remaining time) for the remaining time.
-* Themes: View > Theme (Aurora classic, Aurora, Aurora light / dark, System, Sonora, Sonora dark).
+* Themes: View > Theme (Aurora classic, Aurora, Aurora light / dark, Aurora mini v1 / v2, System, Sonora, Sonora dark).
 
 **Playlists**
 * Any number of playlists as tabs (`+`, Ctrl+T new, Ctrl+W close, F2 or double-click to rename, drag to reorder).
@@ -126,7 +134,7 @@ older distributions (e.g. Debian 12 with Qt 6.4) are not tested.
 
 ## Debian package (Debian 13 "trixie", Ubuntu 26.04 LTS)
 
-    ./build-deb.sh            # -> ../linux-aurora-player_0.6.15_<arch>.deb
+    ./build-deb.sh            # -> ../linux-aurora-player_0.6.16_<arch>.deb
 
 There is no architecture-specific code: run the same command on an amd64 or arm64 machine / chroot / container
 (`sbuild`, `pbuilder`, or a Docker `arm64v8/debian:trixie` container with QEMU). Cross-compiling with `dpkg-buildpackage -aarm64`

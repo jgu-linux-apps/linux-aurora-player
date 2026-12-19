@@ -73,7 +73,7 @@ int main(int argc, char **argv)
 
     MainWindow w;
     mark("main window built");
-    w.show();
+    w.showStartup();
     app.processEvents();                     // paint the window first ...
     mark("window shown");
 

@@ -1,3 +1,14 @@
+linux-aurora-player (0.6.16) unstable; urgency=medium
+
+  * Mini player: themes Aurora mini v1 (narrow, small spectrum) and
+    Aurora mini v2 (two rows, L/R level bars), light / dark, always on top,
+    optional playlist below the player with the shared filter; toggled with
+    Ctrl+M, the title bar button and the panel icon menu.
+  * Aurora: the right column (Playlists, Up next) can be hidden as a whole
+    (Ctrl+R, title bar button) or card by card.
+
+ -- JGu <noreply@example.invalid>  Sat, 19 Dec 2026 14:43:09 +0100
+
 linux-aurora-player (0.6.15) unstable; urgency=medium
 
   * Aurora: tighter spacing in the transport / volume row and between

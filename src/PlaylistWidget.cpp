@@ -68,6 +68,7 @@ PlaylistWidget::PlaylistWidget(QWidget *parent) : QWidget(parent)
     connect(m_filter, &QLineEdit::textChanged, this, [this](const QString &t) {
         m_proxy->setFilterText(t);
         updateCount();
+        emit filterTextChanged(t);
     });
     connect(m_filter, &QLineEdit::returnPressed, this, [this] {
         if (m_proxy->rowCount() > 0) { emit playRequested(this, 0); m_list->setFocus(); }
@@ -130,6 +131,15 @@ void PlaylistWidget::restoreHeader(const QByteArray &state)
 {
     if (!state.isEmpty()) m_list->header()->restoreState(state);
 }
+
+QString PlaylistWidget::filterText() const { return m_filter->text(); }
+
+void PlaylistWidget::setFilterText(const QString &t)
+{
+    if (m_filter->text() != t) m_filter->setText(t);
+}
+
+void PlaylistWidget::sortBy(int column) { onHeaderClicked(column); }
 
 void PlaylistWidget::focusFilter()
 {

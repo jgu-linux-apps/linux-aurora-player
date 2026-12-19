@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(linux-aurora-player VERSION 0.6.15 LANGUAGES CXX)
+project(linux-aurora-player VERSION 0.6.16 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,7 @@ add_executable(linux-aurora-player
   src/Player.cpp           src/Player.h
   src/PlaylistModel.cpp    src/PlaylistModel.h
   src/PlaylistWidget.cpp   src/PlaylistWidget.h
+  src/MiniPlayer.cpp       src/MiniPlayer.h
   src/MetadataLoader.cpp   src/MetadataLoader.h
   src/AudioOutput.cpp      src/AudioOutput.h
   src/PreferencesDialog.cpp src/PreferencesDialog.h

@@ -21,6 +21,11 @@ public:
     QTreeView *view() const { return m_list; }
 
     void focusFilter();
+    QString filterText() const;
+    void setFilterText(const QString &t);
+    void sortBy(int column);                // header click: ascending -> descending -> original order
+    int sortColumn() const { return m_sortColumn; }
+    Qt::SortOrder sortOrder() const { return m_sortOrder; }
     QList<QUrl> selectedUrls() const;
     void removeSelected();
     QByteArray saveHeader() const;
@@ -29,6 +34,7 @@ public:
 signals:
     void playRequested(PlaylistWidget *self, int proxyRow);
     void contextMenuRequested(PlaylistWidget *self, const QPoint &globalPos);
+    void filterTextChanged(const QString &text);
 
 private:
     void updateCount();
